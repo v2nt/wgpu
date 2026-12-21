@@ -1042,10 +1042,13 @@ impl super::Validator {
                 if access == crate::StorageAccess::STORE {
                     return Err(GlobalVariableError::StorageAddressSpaceWriteOnlyNotSupported);
                 }
-                (
-                    TypeFlags::DATA | TypeFlags::HOST_SHAREABLE | TypeFlags::CREATION_RESOLVED,
-                    true,
-                )
+                let mut required =
+                    TypeFlags::DATA | TypeFlags::HOST_SHAREABLE | TypeFlags::CREATION_RESOLVED;
+                if !access.contains(crate::StorageAccess::STORE) {
+                    // Atomics, the only host-shareable types without `COPY`, need mutable storage.
+                    required |= TypeFlags::COPY;
+                }
+                (required, true)
             }
             crate::AddressSpace::Uniform => {
                 if let Err((ty_handle, disalignment)) = type_info.uniform_layout {
