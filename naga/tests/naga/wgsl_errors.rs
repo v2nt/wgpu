@@ -3456,15 +3456,39 @@ fn host_shareable_types() {
     }
 
     // Host-shareable but not constructible types.
+    check_one_validation! {
+        "@group(0) @binding(1) var<storage> sbuf: array<u32>;",
+        Ok(_module)
+    }
+
+    // Types containing atomics are only allowed in mutable storage.
     let types = "atomic<i32> atomic<u32>
                  array<atomic<u32>,4>
-                 array<u32>
-                 AStruct";
+                 array<atomic<u32>>
+                 AStruct
+                 Outer";
     for ty in types.split_whitespace() {
+        let shader = |access| {
+            format!(
+                "struct AStruct {{ member: array<atomic<u32>, 8> }};
+                 struct Outer {{ first: u32, inner: array<AStruct> }};
+                 @group(0) @binding(1) var<storage, {access}> sbuf: {ty};"
+            )
+        };
         check_one_validation! {
-            &format!("struct AStruct {{ member: array<atomic<u32>, 8> }};
-                      @group(0) @binding(1) var<storage> sbuf: {ty};"),
+            &shader("read_write"),
             Ok(_module)
+        }
+        check_one_validation! {
+            &shader("read"),
+            Err(
+                naga::valid::ValidationError::GlobalVariable {
+                    name,
+                    handle: _,
+                    source: naga::valid::GlobalVariableError::MissingTypeFlags { .. },
+                },
+            )
+            if name == "sbuf"
         }
     }
 
